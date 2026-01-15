@@ -1,0 +1,99 @@
+// Problematic Code:
+import React, { useState, useEffect } from "react";
+
+const UserList = () => {
+  const [users, setUsers] = useState([]);
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    fetch("https://api.example.com/users")
+      .then((res) => res.json())
+      .then((data) => setUsers(data));
+  }, []);
+
+  return (
+    <div>
+      <h2>User List</h2>
+      <button onClick={() => setCount(count + 1)}>Increment: {count}</button>
+      <ul>
+        {users.map((user) => (
+          <li key={user.id}>{user.name}</li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+export default UserList;
+
+
+Q1:
+1. `setCount(count + 1)` could have performance issue on updating the `count` state which lead to the count value does not display the latest.
+2. No `catch` handling when fetching data
+3. The user list will re-render when state (count) changes.
+4. No response validation
+5. No loading state
+6. Missing abort controller
+
+Q2: 
+1. Can create a function named `userList` with `useMemo` to prevent re-render on `count` change 
+2. Add `.catch` method to prevent error 
+3. Add loading state 
+4. Check `res.ok`  
+5. Add abort controller
+6. Use `useCallback` for inline arrow function
+
+Q3:
+import React, { useState, useEffect, useMemo, useCallback, memo } from "react";
+
+const UserItem = memo(({ name }) => <li>{name}</li>);
+
+const UserList = () => {
+  const [users, setUsers] = useState([]);
+  const [count, setCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    
+    fetch("https://api.example.com/users", { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) {
+            throw new Error('Failed to fetch')
+        }
+        return res.json();
+      })
+      .then((data) => setUsers(data))
+      .catch((err) => {
+        if (err.name !== 'AbortError') {
+            setError(err.message)
+        }
+      })
+      .finally(() => setLoading(false));
+
+    return () => controller.abort();  // Cleanup
+  }, []);
+
+  const handleClick = useCallback(() => {
+    setCount(prev => prev + 1);
+  }, []);
+
+  const userList = useMemo(() => 
+    users.map((user) => <UserItem key={user.id} name={user.name} />),
+    [users]
+  );
+
+  if (loading) return <div>Loading...</div>;
+  if (error) return <div>Error: {error}</div>;
+
+  return (
+    <div>
+      <h2>User List</h2>
+      <button onClick={handleClick}>Increment: {count}</button>
+      <ul>{userList}</ul>
+    </div>
+  );
+};
+
+export default UserList;
